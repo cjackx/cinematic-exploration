@@ -13,7 +13,7 @@ Use Node.js 22.12 or newer. Run `npm install`, then `npm run dev` and open the l
 - `src/CameraController.jsx` and `src/WalkingControls.jsx` handle the view and player controls.
 - `src/EnvironmentGrass.js` handles grass placement and shading.
 
-Export a GLB to `public/models/` and update `modelPath` in `WorldLoad.jsx`. Include the perspective camera `HomeCamera` and put the Empty `PlayerSpawn` over walkable ground. Ordinary static meshes act as colliders. Use the `NO_COLLISION_` prefix for decorative objects.
+Export a GLB to `public/models/` and update `modelPath` in `WorldLoad.jsx`. Include the perspective camera `HomeCamera` and put the Empty `PlayerSpawn` over walkable ground. Meshes named `Grass_Plane`, `Plane`, or `floor` (including numbered copies) support character grounding. Static scene meshes can obstruct the camera. Use the `NO_COLLISION_` prefix for decorative objects.
 
 Keep the grass surfaces named `Grass_Plane` with numbered copies and include the textured grass card source meshes. The website scatters those cards and animates the wind.
 
