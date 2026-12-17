@@ -5,6 +5,9 @@ import { createWalkingControls } from './WalkingControls';
 import { createFollowCamera } from './CameraController';
 
 
+// runs the actual world
+
+
 
 export default function EnvironmentWorld({ settings, walkingSettings, loadEnvironment }) {
   const host = useRef(null);
@@ -17,8 +20,7 @@ export default function EnvironmentWorld({ settings, walkingSettings, loadEnviro
   const [nonRendered, setNonRendered] = useState(false);
 
 
-
-  // build the world when mounted or its settings change. The return function cleans it up
+  // build the world when mounted or its settings change
   useEffect(() => {
     setLoading(true);
     setProgress(null);
@@ -37,6 +39,7 @@ export default function EnvironmentWorld({ settings, walkingSettings, loadEnviro
       return;
     }
 
+
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, settings.maxPixelRatio ?? 1.25));
     const canvas = renderer.domElement;
     canvas.tabIndex = 0;
@@ -46,7 +49,7 @@ export default function EnvironmentWorld({ settings, walkingSettings, loadEnviro
 
 
 
-    // scene holds the model/lights; camera determines the viewer position and perspective
+    // scene holds the model/lights
     const scene = new THREE.Scene();
     const renderedBackground = new THREE.Color(settings.paintedLighting ? '#9fbad3' : '#19262c');
     scene.background = renderedBackground;
@@ -57,17 +60,21 @@ export default function EnvironmentWorld({ settings, walkingSettings, loadEnviro
     });
 
 
-    // initialize the live browser camera
+
+    // initialize live browser camera
     const camera = new THREE.PerspectiveCamera(65, 1, 0.1, 100000);
+
 
     camera.position.set(0, 1.7, 6);
     camera.rotation.order = 'YXZ';
+
 
     // soft sky/ground lighting plus a directional light make the model visible
     const fill = settings.paintedLighting
       ? new THREE.HemisphereLight(0xb5cbe7, 0x66799a, 1.75)
       : new THREE.HemisphereLight(0xcbe5ee, 0x32312e, 2);
     scene.add(fill);
+
     const sun = new THREE.DirectionalLight(0xffe5bc, settings.paintedLighting ? 2 : 3);
     sun.position.set(-6, 10, 5);
     scene.add(sun);
@@ -82,9 +89,12 @@ export default function EnvironmentWorld({ settings, walkingSettings, loadEnviro
 
     const cinematics = new Map();
 
+
+
     // play a registered cinematic and hand control back when it finishes
     function playCinematic(id) {
       const shot = cinematics.get(id);
+
       if (!shot) return;
       ready = false;
       setCinematic({
@@ -103,6 +113,7 @@ export default function EnvironmentWorld({ settings, walkingSettings, loadEnviro
         },
       });
     }
+
 
     const canFollow = () => ready;
 
@@ -126,8 +137,9 @@ export default function EnvironmentWorld({ settings, walkingSettings, loadEnviro
     setPreviewMode.current = enabled => {
       scene.overrideMaterial = enabled ? previewMaterial : null;
       scene.background = enabled ? previewBackground : renderedBackground;
+
       scene.traverse(object => {
-        // the grass cards rely on texture transparency for their blade shapes
+      
         if (object.name === 'NO_COLLISION_ScatteredGrass' || object.name === 'EnvironmentOutline') {
           object.visible = !enabled;
         }
@@ -137,7 +149,7 @@ export default function EnvironmentWorld({ settings, walkingSettings, loadEnviro
 
 
 
-    // connect the spatial camera and walking controls to the scene
+    // connect spatial camera and walking controls to scene
     const followCamera = createFollowCamera({
       camera, scene, canvas, canFollow,
       lookUpDegrees: settings.lookUpDegrees,
@@ -145,6 +157,7 @@ export default function EnvironmentWorld({ settings, walkingSettings, loadEnviro
       constrainCamera: (target, position) => environmentData?.collision?.constrainCamera(target, position),
       render: updateCamera,
     });
+
     const walking = createWalkingControls({
       actor: followCamera.marker,
       moveActor: (displacement, airborne) => {
@@ -153,10 +166,12 @@ export default function EnvironmentWorld({ settings, walkingSettings, loadEnviro
           position.add(displacement);
           return;
         }
+
         return airborne
           ? collision.moveAirborne(position, displacement)
           : collision.move(position, displacement);
       },
+
       canJump: () => Boolean(collision),
       onMovementStart: followCamera.alignForMovement,
       render: followCamera.onActorMove,
@@ -166,7 +181,7 @@ export default function EnvironmentWorld({ settings, walkingSettings, loadEnviro
 
 
 
-    // match the canvas and camera proportions to the available container space
+    // match canvas and camera proportions to available container space
     function resize() {
       const { width, height } = container.getBoundingClientRect();
       renderer.setSize(width, height);
@@ -177,6 +192,7 @@ export default function EnvironmentWorld({ settings, walkingSettings, loadEnviro
     }
 
     
+
     // load the Blender model and update the progress/error UI through callbacks
     const environment = loadEnvironment({
       scene, camera, renderer, settings,
@@ -185,23 +201,26 @@ export default function EnvironmentWorld({ settings, walkingSettings, loadEnviro
         environmentData = result;
         collision = result.collision;
 
-        // null means the cinematic landing has not been attempted yet
+      
         let landingPlaced = null;
 
-        // attach the animated character to the gameplay marker and place it on the ground
+        // attach the animated character to gameplay marker and place it on ground...
         function landCharacter() {
           const landing = intro.mount(followCamera.marker);
           landingPlaced = !collision || collision.place(landing);
+          
           if (!landingPlaced && spawnPosition) {
             landing.copy(spawnPosition);
             landingPlaced = collision.place(landing);
           }
+          
           if (landingPlaced) followCamera.marker.position.copy(landing);
+
           followCamera.marker.visible = true;
         }
 
 
-        // activate player movement and blend from the final cinematic camera pose
+        // activate player movement and blend from final cinematic camera pose
         function startWalking() {
           const placed = intro
             ? landingPlaced
@@ -221,6 +240,7 @@ export default function EnvironmentWorld({ settings, walkingSettings, loadEnviro
           followCamera.restore();
         }
 
+
         setLoading(false);
         setProgress(1);
         if (!intro) {
@@ -228,7 +248,7 @@ export default function EnvironmentWorld({ settings, walkingSettings, loadEnviro
           return;
         }
 
-        // register the opening cinematic with its landing and completion callbacks
+        // register opening cinematic with its landing and completion callbacks
         cinematics.set(intro.cinematic.id, {
           ...intro.cinematic,
           sample(seconds) {
@@ -238,6 +258,7 @@ export default function EnvironmentWorld({ settings, walkingSettings, loadEnviro
         });
         playCinematic('opening');
       },
+
       onProgress: event => {
         if (event.lengthComputable && event.total > 0) setProgress(Math.min(event.loaded / event.total, 1));
       },
@@ -247,6 +268,9 @@ export default function EnvironmentWorld({ settings, walkingSettings, loadEnviro
         setError('The environment could not load. Reload the page to try again.');
       },
     });
+
+
+
     const observer = new ResizeObserver(resize);
     observer.observe(container);
     resize();
@@ -285,10 +309,12 @@ export default function EnvironmentWorld({ settings, walkingSettings, loadEnviro
             const enabled = !nonRendered;
             setPreviewMode.current?.(enabled);
             setNonRendered(enabled);
-            // return pointer users to the game so Space jumps after a click
+          
+
             if (event.detail > 0) host.current?.querySelector('canvas')?.focus({ preventScroll: true });
           }}
         >
+
           <span className="world-preview-track" aria-hidden="true" />
         </button>
       )}

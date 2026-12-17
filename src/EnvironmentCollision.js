@@ -10,7 +10,7 @@ const GROUND_NAME = /^(?:Grass_Plane|Plane|floor)(?:[._]?\d+)?$/i;
 
 
 
-// initialize terrain grounding and camera obstruction detection
+// initialize
 export function createEnvironmentCollision(root, excludedObjects = []) {
   const groundMeshes = [];
   const cameraMeshes = [];
@@ -19,10 +19,11 @@ export function createEnvironmentCollision(root, excludedObjects = []) {
 
 
   // collect the Blender meshes used for collision queries
-  // only ground meshes affect character movement. Scene meshes also obstruct the camera
+  // only ground meshes affect character movement for testing as of now, but scene meshes are inclusive for the camera
   function collect(object) {
     if (excludedObjects.includes(object) || /^(?:NO_COLLISION(?:_|$)|Sky(?:[ ._]|$))/i.test(object.name)) return;
     const isGround = GROUND_NAME.test(object.name);
+    
     if (/^Grass(?:[ ._0-9]|$)/i.test(object.name) && !isGround) return;
     const { geometry, matrixWorld } = object;
 
@@ -34,7 +35,9 @@ export function createEnvironmentCollision(root, excludedObjects = []) {
         bounds: geometry.boundingBox.clone().applyMatrix4(matrixWorld),
         inverse: matrixWorld.clone().invert(),
       };
+
       cameraMeshes.push(mesh);
+
       if (isGround) {
         mesh.normalMatrix = new THREE.Matrix3().getNormalMatrix(matrixWorld);
         groundMeshes.push(mesh);
@@ -43,12 +46,13 @@ export function createEnvironmentCollision(root, excludedObjects = []) {
     for (const child of object.children) collect(child);
   }
 
+
   collect(root);
   if (!groundMeshes.length) return null;
 
 
 
-  // build and reuse a BVH spatial hierarchy of mesh triangles
+  // build and reuse a BVH spatial hierarchy
   function getTree(geometry) {
     if (!trees.has(geometry)) trees.set(geometry, new MeshBVH(geometry, { indirect: true }));
     return trees.get(geometry);
@@ -62,9 +66,9 @@ export function createEnvironmentCollision(root, excludedObjects = []) {
 
   // check the mesh bounds and transform the ray into its local coordinates
   function prepareRay(ray, { bounds, inverse }, distance) {
-    if (!bounds.containsPoint(ray.origin) &&
-        (!ray.intersectBox(bounds, rayPoint) || rayPoint.distanceTo(ray.origin) > distance)) return null;
+    if (!bounds.containsPoint(ray.origin) && (!ray.intersectBox(bounds, rayPoint) || rayPoint.distanceTo(ray.origin) > distance)) return null;
     localRay.copy(ray).applyMatrix4(inverse);
+
     ray.at(distance, localEnd).applyMatrix4(inverse);
     return localEnd.distanceTo(localRay.origin);
   }
@@ -83,16 +87,22 @@ export function createEnvironmentCollision(root, excludedObjects = []) {
     let nearest = above + below;
     let height = null;
 
+
     // find the nearest walkable surface and use its slope to calculate the standing height
     for (const mesh of groundMeshes) {
       const { geometry, matrixWorld, normalMatrix } = mesh;
       const localDistance = prepareRay(groundRay, mesh, nearest);
+
       if (localDistance === null) continue;
+
       for (const hit of getTree(geometry).raycast(localRay, THREE.DoubleSide, 0, localDistance)) {
         normal.copy(hit.face.normal).applyNormalMatrix(normalMatrix);
+
         if (normal.y < MAX_GROUND_ANGLE) continue;
+
         const y = hit.point.applyMatrix4(matrixWorld).y;
         const distance = groundRay.origin.y - y;
+
         if (distance > nearest) continue;
         nearest = distance;
         height = y + (PLAYER_RADIUS + SKIN) / normal.y;
@@ -103,7 +113,7 @@ export function createEnvironmentCollision(root, excludedObjects = []) {
 
 
 
-  // camera obstruction remains a separate raycast against the scene
+  // camera obstruction remains separate
   const cameraRay = new THREE.Ray();
 
 
@@ -141,15 +151,19 @@ export function createEnvironmentCollision(root, excludedObjects = []) {
     place(position, searchNearby = false) {
       next.copy(position);
       let ground = groundAt(next, searchNearby ? 3 : 0.5, 10);
+
       for (let distance = 1; ground === null && searchNearby && distance <= 12; distance++) {
         for (let angle = 0; angle < Math.PI * 2 && ground === null; angle += Math.PI / 4) {
           next.set(position.x + distance * Math.cos(angle), position.y, position.z + distance * Math.sin(angle));
           ground = groundAt(next, 3, 10);
         }
       }
+
       if (ground === null) return false;
+
       next.y = ground;
       position.copy(next);
+
       return true;
     },
 
@@ -161,6 +175,7 @@ export function createEnvironmentCollision(root, excludedObjects = []) {
       feet.copy(position);
       feet.y -= PLAYER_RADIUS + SKIN;
       const ground = groundAt(feet, 0.24, 0.35);
+
       if (ground !== null) position.y = ground;
       return ground !== null;
     },
@@ -171,10 +186,13 @@ export function createEnvironmentCollision(root, excludedObjects = []) {
     moveAirborne(position, displacement) {
       const previousY = position.y;
       position.add(displacement);
+
       if (displacement.y <= 0) {
         feet.copy(position);
         feet.y = previousY - PLAYER_RADIUS - SKIN;
+
         const ground = groundAt(feet, 0.16, -displacement.y + 0.16);
+        
         if (ground !== null && position.y <= ground + SKIN) {
           position.y = ground;
           return true;
