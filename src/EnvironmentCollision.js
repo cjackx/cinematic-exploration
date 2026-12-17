@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
 
 
-// Character radius, ground contact tolerance, and maximum walkable slope.
+// character radius, ground contact tolerance, and maximum walkable slope
 export const PLAYER_RADIUS = 0.45;
 const SKIN = 0.002;
 const MAX_GROUND_ANGLE = Math.cos(THREE.MathUtils.degToRad(50));
@@ -10,7 +10,7 @@ const GROUND_NAME = /^(?:Grass_Plane|Plane|floor)(?:[._]?\d+)?$/i;
 
 
 
-// Initialize terrain grounding and camera obstruction detection.
+// initialize terrain grounding and camera obstruction detection
 export function createEnvironmentCollision(root, excludedObjects = []) {
   const groundMeshes = [];
   const cameraMeshes = [];
@@ -18,8 +18,8 @@ export function createEnvironmentCollision(root, excludedObjects = []) {
 
 
 
-  // Collect the Blender meshes used for collision queries.
-  // Only ground meshes affect character movement. Scene meshes also obstruct the camera.
+  // collect the Blender meshes used for collision queries
+  // only ground meshes affect character movement. Scene meshes also obstruct the camera
   function collect(object) {
     if (excludedObjects.includes(object) || /^(?:NO_COLLISION(?:_|$)|Sky(?:[ ._]|$))/i.test(object.name)) return;
     const isGround = GROUND_NAME.test(object.name);
@@ -48,7 +48,7 @@ export function createEnvironmentCollision(root, excludedObjects = []) {
 
 
 
-  // BVH ACCELERATION — build and reuse a spatial hierarchy of mesh triangles.
+  // build and reuse a BVH spatial hierarchy of mesh triangles
   function getTree(geometry) {
     if (!trees.has(geometry)) trees.set(geometry, new MeshBVH(geometry, { indirect: true }));
     return trees.get(geometry);
@@ -60,7 +60,7 @@ export function createEnvironmentCollision(root, excludedObjects = []) {
 
 
 
-  // Check the mesh bounds and transform the ray into its local coordinates.
+  // check the mesh bounds and transform the ray into its local coordinates
   function prepareRay(ray, { bounds, inverse }, distance) {
     if (!bounds.containsPoint(ray.origin) &&
         (!ray.intersectBox(bounds, rayPoint) || rayPoint.distanceTo(ray.origin) > distance)) return null;
@@ -71,7 +71,7 @@ export function createEnvironmentCollision(root, excludedObjects = []) {
 
 
 
-  // Find the walkable ground below a point using a downward ray.
+  // find the walkable ground below a point using a downward ray
   const groundRay = new THREE.Ray(new THREE.Vector3(), new THREE.Vector3(0, -1, 0));
   const normal = new THREE.Vector3();
   const next = new THREE.Vector3();
@@ -83,7 +83,7 @@ export function createEnvironmentCollision(root, excludedObjects = []) {
     let nearest = above + below;
     let height = null;
 
-    // Find the nearest walkable surface and use its slope to calculate the standing height.
+    // find the nearest walkable surface and use its slope to calculate the standing height
     for (const mesh of groundMeshes) {
       const { geometry, matrixWorld, normalMatrix } = mesh;
       const localDistance = prepareRay(groundRay, mesh, nearest);
@@ -103,20 +103,20 @@ export function createEnvironmentCollision(root, excludedObjects = []) {
 
 
 
-  // Camera obstruction remains a separate raycast against the scene.
+  // camera obstruction remains a separate raycast against the scene
   const cameraRay = new THREE.Ray();
 
 
 
-  // Expose ground placement, character movement, and camera raycasting to EnvironmentWorld.
+  // expose ground placement, character movement, and camera raycasting to EnvironmentWorld
   return {
-    // Prepare BVH indexes during initialization for faster runtime queries.
+    // prepare BVH indexes during initialization for faster runtime queries
     prepare() {
       for (const { geometry } of cameraMeshes) getTree(geometry);
     },
 
 
-    // Cast a ray toward the desired camera position and stop just before the nearest obstacle.
+    // cast a ray toward the desired camera position and stop just before the nearest obstacle
     constrainCamera(target, position) {
       cameraRay.direction.subVectors(position, target);
       const distance = cameraRay.direction.length();
@@ -137,7 +137,7 @@ export function createEnvironmentCollision(root, excludedObjects = []) {
 
 
 
-    // Place the character on the ground, including an optional nearby spawn search.
+    // place the character on the ground, including an optional nearby spawn search
     place(position, searchNearby = false) {
       next.copy(position);
       let ground = groundAt(next, searchNearby ? 3 : 0.5, 10);
@@ -155,7 +155,7 @@ export function createEnvironmentCollision(root, excludedObjects = []) {
 
 
 
-    // Follow the ground beneath the character during walking.
+    // follow the ground beneath the character during walking
     move(position, displacement) {
       position.add(displacement);
       feet.copy(position);
@@ -167,7 +167,7 @@ export function createEnvironmentCollision(root, excludedObjects = []) {
 
 
 
-    // Check for a landing when the character is falling.
+    // check for a landing when the character is falling
     moveAirborne(position, displacement) {
       const previousY = position.y;
       position.add(displacement);

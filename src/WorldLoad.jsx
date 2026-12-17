@@ -5,6 +5,9 @@ import { createEnvironmentCollision } from './EnvironmentCollision';
 import { scatterEnvironmentGrass } from './EnvironmentGrass';
 import { createEnvironmentIntro } from './EnvironmentIntro';
 import EnvironmentWorld from './EnvironmentWorld';
+
+
+// environment, movement, and rendering performance settings
 const WALKING_SETTINGS = { speed: 4 };
 const ENVIRONMENT_SETTINGS = {
   modelPath: 'models/ThesisEnviornmentFINAL-web-v3.glb',
@@ -26,6 +29,9 @@ const ENVIRONMENT_SETTINGS = {
   },
 };
 
+
+
+// start the environment with the configured assets and controls
 export default function WorldLoad() {
   return (
     <main>
@@ -34,10 +40,17 @@ export default function WorldLoad() {
   );
 }
 
+
+
+// read an object's materials, including meshes with multiple materials
 function materialsOf(object) {
-  return Array.isArray(object.material) ? object.material : [object.material];
+  if (!object.material) return [];
+  return Array.isArray(object.material) ? object.material.filter(Boolean) : [object.material];
 }
 
+
+
+// adjust the lighting shader for a painterly, banded appearance
 function applyPaintedLighting(root) {
   const materials = new Set();
   root.traverse(object => {
@@ -57,7 +70,7 @@ function applyPaintedLighting(root) {
     const previousCompile = material.onBeforeCompile;
     const previousKey = material.customProgramCacheKey();
     material.onBeforeCompile = function (shader, renderer) {
-      // Keep existing material hooks, including the vertex animation on grass.
+      // keep existing material hooks, including the vertex animation on grass
       previousCompile.call(this, shader, renderer);
       shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_pars_fragment>', lighting);
     };
@@ -66,19 +79,25 @@ function applyPaintedLighting(root) {
   }
 }
 
+
+
+// give meshes without an assigned Blender material a simple matte surface
 function showUnassignedSurfaces({ scene, parser }) {
   scene.traverse(object => {
     if (!object.isMesh) return;
     const reference = parser.associations.get(object);
     const primitive = parser.json.meshes[reference?.meshes]?.primitives[reference?.primitives];
     if (!primitive || primitive.material !== undefined) return;
-    // Blender's solid viewport shows these surfaces from either side.
+    // blender's solid viewport shows these surfaces from either side
     object.material.side = THREE.DoubleSide;
     object.material.metalness = 0;
     object.material.needsUpdate = true;
   });
 }
 
+
+
+// prepare world bounds and hide distant meshes to reduce rendering workload
 function prepareEnvironmentMeshes(root, radius, rig, outlines) {
   const fragments = [];
   const nearest = new THREE.Vector3();
@@ -91,7 +110,6 @@ function prepareEnvironmentMeshes(root, radius, rig, outlines) {
     if (!geometryOwner.boundingBox) geometryOwner.computeBoundingBox();
     const bounds = geometryOwner.boundingBox.clone().applyMatrix4(object.matrixWorld);
     fragments.push({ object, bounds, layers: object.layers.mask, outline: outlines.get(object) });
-
   });
 
   function updateReveal(position) {
@@ -99,7 +117,7 @@ function prepareEnvironmentMeshes(root, radius, rig, outlines) {
     previousPosition ??= new THREE.Vector3();
     previousPosition.copy(position);
     for (const { object, bounds, layers, outline } of fragments) {
-      // Layers hide a mesh without suppressing any independently visible children.
+      // layers hide a mesh without suppressing any independently visible children
       bounds.clampPoint(position, nearest);
       object.layers.mask = nearest.distanceToSquared(position) < radiusSquared ? layers : 0;
       if (outline) outline.layers.mask = object.layers.mask;
@@ -109,8 +127,10 @@ function prepareEnvironmentMeshes(root, radius, rig, outlines) {
   return updateReveal;
 }
 
-// Shrink ordinary image textures to save GPU memory; shared images are resized once.
-// Compressed textures and raw data textures are skipped.
+
+
+// shrink ordinary image textures to save GPU memory; shared images are resized once
+// compressed textures and raw data textures are skipped
 function lowerTextureResolution(root, maxSize) {
   const limit = Math.floor(maxSize);
   if (!Number.isFinite(limit) || limit < 1) return;
@@ -118,7 +138,6 @@ function lowerTextureResolution(root, maxSize) {
 
   root.traverse(object => {
     for (const material of materialsOf(object)) {
-      if (!material) continue;
       for (const texture of Object.values(material)) {
         if (!texture?.isTexture || texture.isCompressedTexture || texture.isDataTexture) continue;
         const source = texture.source;
@@ -147,8 +166,10 @@ function lowerTextureResolution(root, maxSize) {
   });
 }
 
-// Free geometry, materials and textures when a world closes. Removing objects alone
-// does not release the graphics memory used by Three.js.
+
+
+// free geometry, materials and textures when a world closes. Removing objects alone
+// does not release the graphics memory used by Three.js
 function disposeModel(root, grassGroundMap) {
   const geometries = new Set();
   const materials = new Set();
@@ -159,9 +180,7 @@ function disposeModel(root, grassGroundMap) {
   root.traverse(object => {
     if (object.isInstancedMesh) object.dispose();
     if (object.geometry) geometries.add(object.geometry);
-    for (const material of materialsOf(object)) {
-      if (material) materials.add(material);
-    }
+    for (const material of materialsOf(object)) materials.add(material);
   });
 
   geometries.forEach(geometry => geometry.dispose());
@@ -179,7 +198,9 @@ function disposeModel(root, grassGroundMap) {
   images.forEach(image => image.close());
 }
 
-// Load a scene and choose its starting camera. dispose() also handles late downloads.
+
+
+// load a scene and choose its starting camera. dispose() also handles late downloads
 function loadEnvironment({ scene, camera, renderer, settings, onReady, onProgress, onError }) {
   const { modelPath, cameraName, textureSize, startOffset, revealRadius, fieldOfView,
     modelScale, spawnName, matteUnassignedMeshes, grassScatter, paintedLighting } = settings;
@@ -187,9 +208,13 @@ function loadEnvironment({ scene, camera, renderer, settings, onReady, onProgres
   let root = null;
   let grassGroundMap;
   let intro;
-  // Load the Blender export from public/; BASE_URL supports hosting in a subfolder.
+
+
+  // load the Blender export from public/; BASE_URL supports hosting in a subfolder
   new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load(import.meta.env.BASE_URL + modelPath, async gltf => {
     if (disposed) { disposeModel(gltf.scene); return; }
+
+    // load the painted ground texture used by the grass system
     if (grassScatter?.groundTexturePath) {
       try {
         grassGroundMap = await new THREE.TextureLoader().loadAsync(import.meta.env.BASE_URL + grassScatter.groundTexturePath);
@@ -199,27 +224,32 @@ function loadEnvironment({ scene, camera, renderer, settings, onReady, onProgres
         return;
       }
       if (disposed) {
-        grassGroundMap.dispose();
-        disposeModel(gltf.scene);
+        disposeModel(gltf.scene, grassGroundMap);
         return;
       }
       grassGroundMap.flipY = false;
       grassGroundMap.colorSpace = THREE.SRGBColorSpace;
       grassGroundMap.wrapS = grassGroundMap.wrapT = THREE.RepeatWrapping;
     }
+
+
+    // add the Blender scene and prepare its animated opening and collision indexes
     root = gltf.scene;
     root.scale.multiplyScalar(modelScale);
     if (matteUnassignedMeshes) showUnassignedSurfaces(gltf);
-    scene.add(gltf.scene);
-    gltf.scene.updateMatrixWorld(true);
+    scene.add(root);
+    root.updateMatrixWorld(true);
     const startCamera = root.getObjectByName(cameraName) || gltf.cameras[0];
     intro = createEnvironmentIntro({ root, animations: gltf.animations, sourceCamera: startCamera, camera });
     const collision = createEnvironmentCollision(root, [root.getObjectByName('Yalelogo'), intro?.rig]);
-    // Finish building collision indexes before enabling walking or the follow camera.
+    // finish building collision indexes before enabling walking or the follow camera
     collision?.prepare();
+
+
+    // reuse precomputed outlines on dense meshes and generate outlines on other surfaces
     const outlines = new Map();
     const outlineMaterial = new THREE.LineBasicMaterial({ color: 0x1d1920, depthWrite: false });
-    // Pull the lines slightly forward in depth to avoid flickering against their own faces.
+    // pull the lines slightly forward in depth to avoid flickering against their own faces
     outlineMaterial.onBeforeCompile = shader => {
       shader.vertexShader = shader.vertexShader.replace(
         '#include <project_vertex>',
@@ -232,11 +262,11 @@ function loadEnvironment({ scene, camera, renderer, settings, onReady, onProgres
       if (!object.isMesh || object.isSkinnedMesh || characterObjects.has(object)) return;
       let outline = object.children.find(child => child.isLineSegments && child.userData.environmentOutline);
       if (!outline) {
-        // Simplified surfaces can expose triangle boundaries that read as stray outlines.
+        // simplified surfaces can expose triangle boundaries that read as stray outlines
         if (object.userData.skipEnvironmentOutline) return;
         if (/^Grass_Card_Textures(?:\.?\d+)?$/i.test(object.name)) return;
         const isGrassGround = /^Grass_Plane(?:\.?\d+)?$/i.test(object.name);
-        // On grass ground, trace open borders without drawing the terrain's interior creases.
+        // on grass ground, trace open borders without drawing the terrain's interior creases
         const edges = new THREE.EdgesGeometry(object.geometry, isGrassGround ? 180 : 40);
         if (!edges.getAttribute('position').count) {
           edges.dispose();
@@ -253,24 +283,25 @@ function loadEnvironment({ scene, camera, renderer, settings, onReady, onProgres
       if (outline.parent !== object) object.add(outline);
     }
     if (!outlines.size) outlineMaterial.dispose();
+
+
+    // prepare the grass, cap texture resolution, and apply the stylized lighting
     const updateGrassWind = grassScatter && scatterEnvironmentGrass(root, { ...grassScatter, grassGroundMap });
     lowerTextureResolution(root, Math.min(textureSize, renderer.capabilities.maxTextureSize));
     if (paintedLighting) applyPaintedLighting(root);
     const spawnPosition = root.getObjectByName(spawnName)?.getWorldPosition(new THREE.Vector3());
 
-    // Prefer the named Blender camera, then the first exported camera.
+
+
+    // prefer the named Blender camera, then the first exported camera
     if (startCamera?.isPerspectiveCamera) {
-
       startCamera.getWorldPosition(camera.position);
-
       startCamera.getWorldQuaternion(camera.quaternion);
       camera.near = startCamera.near * modelScale;
       camera.far = Math.max(startCamera.far * modelScale, revealRadius);
     } else {
-
-      // Without a camera, estimate a viewpoint using the model bounds.
-      const bounds = new THREE.Box3().setFromObject(gltf.scene);
-
+      // without a camera, estimate a viewpoint using the model bounds
+      const bounds = new THREE.Box3().setFromObject(root);
       if (!bounds.isEmpty()) {
         const center = bounds.getCenter(new THREE.Vector3());
         const size = bounds.getSize(new THREE.Vector3()).length();
@@ -282,6 +313,9 @@ function loadEnvironment({ scene, camera, renderer, settings, onReady, onProgres
       }
     }
 
+
+
+    // finalize the camera and make the prepared environment available to EnvironmentWorld
     camera.position.add(new THREE.Vector3(...startOffset).applyQuaternion(camera.quaternion));
     camera.fov = intro ? startCamera.fov : fieldOfView;
     camera.updateProjectionMatrix();
@@ -291,6 +325,9 @@ function loadEnvironment({ scene, camera, renderer, settings, onReady, onProgres
     onReady({ updateReveal, updateGrassWind,
       collision, spawnPosition, intro, fieldOfView });
   }, event => { if (!disposed) onProgress(event); }, error => { if (!disposed) onError(error); });
+
+
+  // clean up the environment when leaving the world
   return {
     dispose() {
       disposed = true;
@@ -303,4 +340,3 @@ function loadEnvironment({ scene, camera, renderer, settings, onReady, onProgres
     },
   };
 }
-
